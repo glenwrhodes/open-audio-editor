@@ -43,6 +43,7 @@ private slots:
     void spectrum();
     void generators();
     void zeroCrossings();
+    void echoRepeats();
     void nativeEffectsRun();
     void ffmpegRoundTrip();
     void ffmpegEffects();
@@ -299,6 +300,19 @@ void CoreTests::zeroCrossings()
     for (int64_t i = 0; i < dc.frames(); ++i)
         dc.channel(0)[i] = 0.5f;
     QCOMPARE(Dsp::nearestZeroCrossing(dc, 500, 100), 500);
+}
+
+void CoreTests::echoRepeats()
+{
+    // An impulse through a 10 ms echo with 50 % feedback: repeats at 10, 20, 30 ms, each half the last.
+    AudioBuffer b(1, 4800, 48000);
+    b.channel(0)[0] = 1.0f;
+    Dsp::echo(b, 10, 0.5, 1.0);
+    QCOMPARE(b.channel(0)[0], 1.0f);
+    QVERIFY(std::fabs(b.channel(0)[480] - 1.0f) < 1e-6f);
+    QVERIFY(std::fabs(b.channel(0)[960] - 0.5f) < 1e-6f);
+    QVERIFY(std::fabs(b.channel(0)[1440] - 0.25f) < 1e-6f);
+    QCOMPARE(b.channel(0)[700], 0.0f);
 }
 
 void CoreTests::nativeEffectsRun()

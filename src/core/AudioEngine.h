@@ -27,8 +27,8 @@ public:
     // Plays `source` from `from`. With loop, playback wraps from loopEnd back to loopStart;
     // without it, playback stops at `stopAt` (or the end when stopAt <= from).
     bool play(const AudioBuffer *source, int64_t from, int64_t stopAt, bool loop, int64_t loopStart, int64_t loopEnd);
-    // Plays a private copy (used for effect previews).
-    bool playCopy(const AudioBuffer &copy);
+    // Plays a private copy (used for effect previews), optionally looping the whole copy.
+    bool playCopy(const AudioBuffer &copy, int64_t from = 0, bool loop = false);
     void stop();
     bool isPlaying() const;
     int64_t position() const; // frame currently heard

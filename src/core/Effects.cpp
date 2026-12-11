@@ -342,19 +342,16 @@ QList<Effect> build()
                    true, true};
 
     // ------------------------------------------------------------ delay and modulation
-    list << Effect{QStringLiteral("echo"), QObject::tr("Echo"), dly, QObject::tr("Repeating delayed copies."),
+    list << Effect{QStringLiteral("echo"), QObject::tr("Echo"), dly,
+                   QObject::tr("Repeats that bounce back and die away, each one quieter than the last."),
                    {num(QStringLiteral("delay"), QObject::tr("Delay"), 10, 2000, 300, 10, 0, QStringLiteral(" ms")),
-                    num(QStringLiteral("decay"), QObject::tr("Echo level"), 1, 95, 40, 1, 0, QStringLiteral(" %")),
-                    num(QStringLiteral("out"), QObject::tr("Output level"), 10, 100, 80, 1, 0, QStringLiteral(" %"))},
-                   [](AudioBuffer &b, const Values &v, QString *err) {
-                       return viaFFmpeg(b,
-                                        QStringLiteral("aecho=1.0:%1:%2:%3")
-                                            .arg(v.value(QStringLiteral("out")) / 100.0)
-                                            .arg(v.value(QStringLiteral("delay")))
-                                            .arg(v.value(QStringLiteral("decay")) / 100.0),
-                                        err);
-                   },
-                   true};
+                    num(QStringLiteral("decay"), QObject::tr("Feedback"), 0, 95, 45, 1, 0, QStringLiteral(" %")),
+                    num(QStringLiteral("out"), QObject::tr("Echo level"), 0, 100, 60, 1, 0, QStringLiteral(" %"))},
+                   [](AudioBuffer &b, const Values &v, QString *) {
+                       Dsp::echo(b, v.value(QStringLiteral("delay")), v.value(QStringLiteral("decay")) / 100.0,
+                                 v.value(QStringLiteral("out")) / 100.0);
+                       return true;
+                   }};
     list << Effect{QStringLiteral("chorus"), QObject::tr("Chorus"), dly,
                    QObject::tr("Thicken the sound with slightly detuned, delayed copies."),
                    {num(QStringLiteral("delay"), QObject::tr("Delay"), 10, 100, 45, 1, 0, QStringLiteral(" ms")),

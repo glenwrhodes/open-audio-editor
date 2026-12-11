@@ -1,5 +1,6 @@
 #include "EffectDialog.h"
 
+#include "EffectVisuals.h"
 #include "Theme.h"
 
 #include <QCheckBox>
@@ -13,6 +14,7 @@
 #include <QPushButton>
 #include <QSettings>
 #include <QSlider>
+#include <QBoxLayout>
 #include <QVBoxLayout>
 #include <cmath>
 
@@ -40,7 +42,10 @@ EffectDialog::EffectDialog(const Effects::Effect &effect, const QString &scopeTe
     : QDialog(parent), m_effect(effect), m_preview(std::move(preview)), m_stop(std::move(stop))
 {
     setWindowTitle(effect.name);
-    auto *lay = new QVBoxLayout(this);
+    auto *root = new QVBoxLayout(this);
+    auto *controls = new QWidget(this);
+    auto *lay = new QVBoxLayout(controls);
+    lay->setContentsMargins(0, 0, 0, 0);
     auto *title = new QLabel(effect.name, this);
     title->setObjectName(QStringLiteral("sectionTitle"));
     lay->addWidget(title);
@@ -65,6 +70,7 @@ EffectDialog::EffectDialog(const Effects::Effect &effect, const QString &scopeTe
             auto *box = new QComboBox(this);
             box->addItems(p.choices);
             form->addRow(p.label, box);
+            connect(box, &QComboBox::currentIndexChanged, this, &EffectDialog::controlsChanged);
             m_getters.insert(key, [box] { return double(box->currentIndex()); });
             m_setters.insert(key, [box](double v) { box->setCurrentIndex(int(v)); });
             continue;
@@ -72,6 +78,7 @@ EffectDialog::EffectDialog(const Effects::Effect &effect, const QString &scopeTe
         if (p.kind == Effects::Param::Kind::Toggle) {
             auto *box = new QCheckBox(p.label, this);
             form->addRow(QString(), box);
+            connect(box, &QCheckBox::toggled, this, &EffectDialog::controlsChanged);
             m_getters.insert(key, [box] { return box->isChecked() ? 1.0 : 0.0; });
             m_setters.insert(key, [box](double v) { box->setChecked(v > 0.5); });
             continue;
@@ -110,6 +117,7 @@ EffectDialog::EffectDialog(const Effects::Effect &effect, const QString &scopeTe
             row->addWidget(spin);
             form->addRow(p.label, row);
         }
+        connect(spin, &QDoubleSpinBox::valueChanged, this, &EffectDialog::controlsChanged);
         m_getters.insert(key, [spin] { return spin->value(); });
         m_setters.insert(key, [spin](double v) { spin->setValue(v); });
     }
@@ -122,7 +130,22 @@ EffectDialog::EffectDialog(const Effects::Effect &effect, const QString &scopeTe
     lay->addSpacing(8);
     auto *scope = new QLabel(scopeText, this);
     scope->setObjectName(QStringLiteral("muted"));
+    scope->setWordWrap(true);
     lay->addWidget(scope);
+    lay->addStretch(1);
+
+    m_visual = EffectVisual::create(effect, this);
+    if (m_visual) {
+        QBoxLayout *body = graphic ? static_cast<QBoxLayout *>(new QVBoxLayout) : new QHBoxLayout;
+        body->setSpacing(14);
+        body->addWidget(m_visual, 3);
+        body->addWidget(controls, graphic ? 0 : 2);
+        root->addLayout(body, 1);
+        connect(m_visual, &EffectVisual::valuesEdited, this, [this](const Effects::Values &v) { setValues(v); });
+        resize(graphic ? QSize(900, 820) : QSize(1180, 600));
+    } else {
+        root->addWidget(controls);
+    }
 
     auto *buttons = new QDialogButtonBox(this);
     m_previewButton = buttons->addButton(tr("Preview"), QDialogButtonBox::ActionRole);
@@ -133,7 +156,7 @@ EffectDialog::EffectDialog(const Effects::Effect &effect, const QString &scopeTe
     apply->setObjectName(QStringLiteral("primary"));
     apply->setDefault(true);
     buttons->addButton(QDialogButtonBox::Cancel);
-    lay->addWidget(buttons);
+    root->addWidget(buttons);
     connect(buttons, &QDialogButtonBox::accepted, this, &QDialog::accept);
     connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
     connect(reset, &QPushButton::clicked, this, [this] { setValues(m_effect.defaults()); });
@@ -160,9 +183,34 @@ Effects::Values EffectDialog::values() const
 
 void EffectDialog::setValues(const Effects::Values &v)
 {
+    m_settingValues = true;
     for (auto it = v.begin(); it != v.end(); ++it)
         if (m_setters.contains(it.key()))
             m_setters.value(it.key())(it.value());
+    m_settingValues = false;
+    controlsChanged();
+}
+
+void EffectDialog::controlsChanged()
+{
+    if (m_settingValues)
+        return;
+    const Effects::Values v = values();
+    if (m_visual)
+        m_visual->setValues(v);
+    emit valuesChanged(v);
+}
+
+void EffectDialog::setPreviewSource(const AudioBuffer &audio)
+{
+    if (m_visual)
+        m_visual->setSource(audio);
+}
+
+void EffectDialog::setPreviewPosition(int64_t frame)
+{
+    if (m_visual)
+        m_visual->setPlayhead(frame);
 }
 
 void EffectDialog::setPreviewPlaying(bool playing)

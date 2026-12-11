@@ -75,7 +75,12 @@ int main(int argc, char *argv[])
     const QCommandLineOption size(QStringLiteral("size"), QStringLiteral("Window size WxH."), QStringLiteral("size"));
     const QCommandLineOption self(QStringLiteral("self-test"),
                                   QStringLiteral("Check that the bundled FFmpeg can save and open audio, then quit."));
-    parser.addOptions({shot, select, spectral, size, self});
+    const QCommandLineOption effect(QStringLiteral("effect"), QStringLiteral("Open an effect dialog (for --screenshot)."),
+                                    QStringLiteral("id"));
+    const QCommandLineOption playhead(QStringLiteral("playhead"),
+                                      QStringLiteral("Simulated preview position in seconds (with --effect)."),
+                                      QStringLiteral("seconds"));
+    parser.addOptions({shot, select, spectral, size, self, effect, playhead});
     parser.process(app);
     if (parser.isSet(self))
         return selfTest();
@@ -90,8 +95,13 @@ int main(int argc, char *argv[])
         w.openPath(f);
     if (parser.isSet(shot)) {
         w.prepareScreenshot(parser.value(select), parser.isSet(spectral));
-        QTimer::singleShot(1500, &w, [&w, path = parser.value(shot)] {
-            w.grab().save(path);
+        QWidget *target = &w;
+        if (parser.isSet(effect))
+            if (QWidget *dlg = w.effectDialogForScreenshot(parser.value(effect),
+                                                           parser.isSet(playhead) ? parser.value(playhead).toDouble() : -1))
+                target = dlg;
+        QTimer::singleShot(parser.isSet(effect) ? 3500 : 1500, &w, [target, path = parser.value(shot)] {
+            target->grab().save(path);
             QApplication::exit(0);
         });
     }

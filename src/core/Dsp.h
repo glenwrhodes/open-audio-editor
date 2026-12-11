@@ -54,8 +54,14 @@ struct CompressorSettings
     double makeupDb = 0;
 };
 void compress(AudioBuffer &b, const CompressorSettings &s);
+// Static transfer curve: output level (dB) for a steady input level (dB), make-up gain included.
+double compressorCurveDb(const CompressorSettings &s, double inputDb);
 void limit(AudioBuffer &b, double ceilingDb, double releaseMs, double lookaheadMs = 5);
 void gate(AudioBuffer &b, double thresholdDb, double attackMs, double holdMs, double releaseMs, double floorDb);
+
+// Feedback delay: each repeat is `feedback` (0..0.95) times the last. Wet repeats are mixed in at
+// wetGain; the dry signal is kept as is.
+void echo(AudioBuffer &b, double delayMs, double feedback, double wetGain);
 
 // ---------------------------------------------------------------- reverb
 struct ReverbSettings

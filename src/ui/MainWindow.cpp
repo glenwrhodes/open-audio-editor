@@ -114,9 +114,16 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
 
     connect(m_transport, &TransportBar::selectionEdited, this, &MainWindow::selectionFieldEdited);
     connect(m_engine, &AudioEngine::levels, m_meter, &LevelMeter::setLevels);
+    m_liveTimer = new QTimer(this);
+    m_liveTimer->setSingleShot(true);
+    m_liveTimer->setInterval(140);
+    connect(m_liveTimer, &QTimer::timeout, this, &MainWindow::rerenderPreview);
     connect(m_engine, &AudioEngine::positionChanged, this, [this](qint64 f) {
-        if (m_previewing)
+        if (m_previewing) {
+            if (m_activeDialog)
+                m_activeDialog->setPreviewPosition(f);
             return;
+        }
         if (EditorWidget *ed = editorFor(m_playDoc)) {
             ed->view()->setPlayhead(f);
             ed->view()->followPlayhead();
@@ -125,6 +132,10 @@ MainWindow::MainWindow(QWidget *parent) : QMainWindow(parent)
             m_transport->setTime(m_playDoc->formatTime(f));
     });
     connect(m_engine, &AudioEngine::playbackStopped, this, [this] {
+        if (m_restartingPreview)
+            return;
+        if (m_activeDialog)
+            m_activeDialog->setPreviewPosition(-1);
         if (EditorWidget *ed = editorFor(m_playDoc))
             ed->view()->setPlayhead(-1);
         m_playDoc = nullptr;
@@ -167,6 +178,28 @@ void MainWindow::prepareScreenshot(const QString &selection, bool spectral)
     const QStringList ab = selection.split(QLatin1Char(':'));
     if (d && ab.size() == 2)
         d->setSelection(int64_t(ab[0].toDouble() * d->sampleRate()), int64_t(ab[1].toDouble() * d->sampleRate()));
+}
+
+QWidget *MainWindow::effectDialogForScreenshot(const QString &id, double playheadSeconds)
+{
+    Document *d = currentDoc();
+    const Effects::Effect *fx = Effects::find(id);
+    if (!d || !fx)
+        return nullptr;
+    auto *dlg = new EffectDialog(*fx, tr("Applies to the selection."), [](const Effects::Values &) {}, [] {}, this);
+    dlg->setAttribute(Qt::WA_DeleteOnClose);
+    m_previewSource = previewSliceFor(d);
+    dlg->setPreviewSource(m_previewSource);
+    dlg->show();
+    if (playheadSeconds >= 0) {
+        // Walk the playhead up to the requested spot so trails and analyzers have history.
+        const int rate = d->sampleRate();
+        for (int i = 0; i <= 24; ++i)
+            QTimer::singleShot(1200 + i * 25, dlg, [dlg, rate, playheadSeconds, i] {
+                dlg->setPreviewPosition(int64_t((playheadSeconds - (24 - i) * 0.02) * rate));
+            });
+    }
+    return dlg;
 }
 
 // ---------------------------------------------------------------- setup
@@ -1019,9 +1052,20 @@ void MainWindow::runEffect(const QString &id, bool withDialog)
     if (withDialog && !fx->params.isEmpty()) {
         EffectDialog dlg(*fx, scope, [this, fx](const Effects::Values &v) { previewEffect(*fx, v); },
                          [this] { stopPlayback(); }, this);
+        m_previewSource = previewSliceFor(d);
+        dlg.setPreviewSource(m_previewSource);
+        // Changing a setting while the preview plays re-renders it, so you hear the change.
+        connect(&dlg, &EffectDialog::valuesChanged, this, [this, fx](const Effects::Values &v) {
+            m_liveEffect = fx;
+            m_liveValues = v;
+            if (m_previewing)
+                m_liveTimer->start();
+        });
         m_activeDialog = &dlg;
         const int r = dlg.exec();
         m_activeDialog = nullptr;
+        m_liveTimer->stop();
+        m_previewSource = AudioBuffer();
         if (r != QDialog::Accepted)
             return;
         values = dlg.values();
@@ -1039,11 +1083,10 @@ void MainWindow::runEffect(const QString &id, bool withDialog)
         d->setCursor(start);
 }
 
-void MainWindow::previewEffect(const Effects::Effect &e, const Effects::Values &v)
+AudioBuffer MainWindow::previewSliceFor(Document *d) const
 {
-    Document *d = currentDoc();
-    if (!d)
-        return;
+    if (!d || d->frames() == 0)
+        return {};
     int64_t start, count;
     d->effectiveRange(start, count);
     if (!d->hasSelection()) {
@@ -1052,16 +1095,63 @@ void MainWindow::previewEffect(const Effects::Effect &e, const Effects::Values &
         count = d->frames() - start;
     }
     count = std::min<int64_t>(count, int64_t(d->sampleRate()) * 8);
-    AudioBuffer work = d->buffer().slice(start, count);
+    return d->buffer().slice(start, count);
+}
+
+void MainWindow::previewEffect(const Effects::Effect &e, const Effects::Values &v)
+{
+    Document *d = currentDoc();
+    if (!d)
+        return;
+    AudioBuffer work = m_previewSource.isEmpty() ? previewSliceFor(d) : m_previewSource;
     const Effects::Apply apply = e.apply;
     if (!runBusy(tr("Preparing preview…"), [&](QString *err) { return apply(work, v, err); }))
         return;
     stopPlayback();
-    if (m_engine->playCopy(work)) {
+    // Loops until stopped, like Audition, so settings can be adjusted while listening.
+    if (m_engine->playCopy(work, 0, true)) {
         m_previewing = true;
+        m_liveEffect = &e;
+        m_liveValues = v;
         if (m_activeDialog)
             m_activeDialog->setPreviewPlaying(true);
     }
+}
+
+void MainWindow::rerenderPreview()
+{
+    if (!m_previewing || !m_liveEffect || m_previewSource.isEmpty())
+        return;
+    if (m_liveBusy) { // one render at a time; pick up the latest settings when it's done
+        m_liveTimer->start();
+        return;
+    }
+    m_liveBusy = true;
+    const Effects::Apply apply = m_liveEffect->apply;
+    const Effects::Values values = m_liveValues;
+    const AudioBuffer src = m_previewSource;
+    auto *watcher = new QFutureWatcher<AudioBuffer>(this);
+    connect(watcher, &QFutureWatcher<AudioBuffer>::finished, this, [this, watcher] {
+        AudioBuffer out = watcher->result();
+        watcher->deleteLater();
+        m_liveBusy = false;
+        if (!m_previewing || out.isEmpty())
+            return;
+        const int64_t pos = m_engine->position();
+        m_restartingPreview = true;
+        const bool ok = m_engine->playCopy(out, pos, true);
+        m_restartingPreview = false;
+        if (!ok) {
+            m_previewing = false;
+            if (m_activeDialog)
+                m_activeDialog->setPreviewPlaying(false);
+        }
+    });
+    watcher->setFuture(QtConcurrent::run([apply, values, src] {
+        AudioBuffer b = src;
+        QString err;
+        return apply(b, values, &err) ? b : AudioBuffer();
+    }));
 }
 
 void MainWindow::generate(const QString &kind)
@@ -1154,7 +1244,7 @@ void MainWindow::generate(const QString &kind)
             AudioBuffer b;
             g.apply(b, shortened, nullptr);
             stopPlayback();
-            if (m_engine->playCopy(b)) {
+            if (m_engine->playCopy(b, 0, true)) {
                 m_previewing = true;
                 if (m_activeDialog)
                     m_activeDialog->setPreviewPlaying(true);

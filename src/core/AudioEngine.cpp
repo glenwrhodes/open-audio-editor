@@ -206,11 +206,12 @@ bool AudioEngine::play(const AudioBuffer *source, int64_t from, int64_t stopAt, 
     return true;
 }
 
-bool AudioEngine::playCopy(const AudioBuffer &copy)
+bool AudioEngine::playCopy(const AudioBuffer &copy, int64_t from, bool loop)
 {
     stop();
     m_previewCopy = copy;
-    return play(&m_previewCopy, 0, 0, false, 0, 0);
+    from = std::clamp<int64_t>(from, 0, std::max<int64_t>(0, copy.frames() - 1));
+    return play(&m_previewCopy, from, 0, loop, 0, copy.frames());
 }
 
 void AudioEngine::stop()

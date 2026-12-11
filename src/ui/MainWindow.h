@@ -21,6 +21,7 @@ class QListWidget;
 class QMenu;
 class QStackedWidget;
 class QTableWidget;
+class QTimer;
 class QUndoGroup;
 class TransportBar;
 
@@ -34,6 +35,9 @@ public:
     bool openPath(const QString &path);
     // Applies a selection ("START:END" seconds) and display mode for --screenshot.
     void prepareScreenshot(const QString &selection, bool spectral);
+    // Opens an effect's dialog (non-modal) for --screenshot, optionally with a simulated preview
+    // playhead at `playheadSeconds` into the preview.
+    QWidget *effectDialogForScreenshot(const QString &id, double playheadSeconds);
 
 protected:
     void closeEvent(QCloseEvent *e) override;
@@ -85,6 +89,9 @@ private:
     void stopPlayback();
     void toggleRecord();
     void previewEffect(const Effects::Effect &e, const Effects::Values &v);
+    // Re-renders a running preview with new settings and carries on from the same spot.
+    void rerenderPreview();
+    AudioBuffer previewSliceFor(Document *d) const;
 
     // ---------------------------------------------------------------- markers / view
     void addMarker();
@@ -119,4 +126,10 @@ private:
     bool m_previewing = false;
     QPointer<EffectDialog> m_activeDialog;
     bool m_refreshingMarkers = false;
+    AudioBuffer m_previewSource;
+    QTimer *m_liveTimer = nullptr;
+    const Effects::Effect *m_liveEffect = nullptr;
+    Effects::Values m_liveValues;
+    bool m_restartingPreview = false;
+    bool m_liveBusy = false;
 };

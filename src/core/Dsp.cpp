@@ -267,27 +267,32 @@ void compress(AudioBuffer &b, const CompressorSettings &s)
 {
     const int rate = b.sampleRate();
     const double att = coefMs(s.attackMs, rate), rel = coefMs(s.releaseMs, rate);
-    const double T = s.thresholdDb, R = std::max(1.0, s.ratio), W = std::max(0.0, s.kneeDb);
     double grDb = 0; // smoothed gain reduction (<= 0)
     for (int64_t i = 0, n = b.frames(); i < n; ++i) {
         float p = 0;
         for (int c = 0; c < b.channels(); ++c)
             p = std::max(p, std::fabs(b.channel(c)[i]));
         const double x = gainToDb(p);
-        double y;
-        if (2 * (x - T) < -W)
-            y = x;
-        else if (2 * std::fabs(x - T) <= W && W > 0)
-            y = x + (1 / R - 1) * (x - T + W / 2) * (x - T + W / 2) / (2 * W);
-        else
-            y = T + (x - T) / R;
-        const double target = y - x; // <= 0
+        const double target = compressorCurveDb(s, x) - s.makeupDb - x; // <= 0
         const double k = target < grDb ? att : rel;
         grDb = target + k * (grDb - target);
         const float g = float(dbToGain(grDb + s.makeupDb));
         for (int c = 0; c < b.channels(); ++c)
             b.channel(c)[i] *= g;
     }
+}
+
+double compressorCurveDb(const CompressorSettings &s, double x)
+{
+    const double T = s.thresholdDb, R = std::max(1.0, s.ratio), W = std::max(0.0, s.kneeDb);
+    double y;
+    if (2 * (x - T) < -W)
+        y = x;
+    else if (W > 0 && 2 * std::fabs(x - T) <= W)
+        y = x + (1 / R - 1) * (x - T + W / 2) * (x - T + W / 2) / (2 * W);
+    else
+        y = T + (x - T) / R;
+    return y + s.makeupDb;
 }
 
 void limit(AudioBuffer &b, double ceilingDb, double releaseMs, double lookaheadMs)
@@ -358,6 +363,24 @@ void gate(AudioBuffer &b, double thresholdDb, double attackMs, double holdMs, do
         g = target > g ? target + att * (g - target) : target + rel * (g - target);
         for (int c = 0; c < b.channels(); ++c)
             b.channel(c)[i] *= float(g);
+    }
+}
+
+void echo(AudioBuffer &b, double delayMs, double feedback, double wetGain)
+{
+    const int64_t d = std::max<int64_t>(1, int64_t(delayMs * 0.001 * b.sampleRate()));
+    const float fb = float(std::clamp(feedback, 0.0, 0.95));
+    const float wet = float(wetGain);
+    for (int c = 0; c < b.channels(); ++c) {
+        float *x = b.channel(c);
+        std::vector<float> line(static_cast<size_t>(d), 0.0f); // circular delay line
+        size_t idx = 0;
+        for (int64_t i = 0, n = b.frames(); i < n; ++i) {
+            const float delayed = line[idx];
+            line[idx] = x[i] + delayed * fb;
+            idx = (idx + 1) % line.size();
+            x[i] += delayed * wet;
+        }
     }
 }
 

@@ -21,6 +21,11 @@
   <img src="docs/images/main-window.png" alt="Open Audio Editor main window with a selection in the waveform editor">
 </p>
 
+<p align="center">
+  <img src="docs/images/compressor.png" width="49%" alt="Compressor dialog: transfer curve, meters and gain-reduction history">
+  <img src="docs/images/reverb.png" width="49%" alt="Reverb dialog: room decay with RT60 and the comet view">
+</p>
+
 ## Download
 
 Get the latest version from the [Releases page](https://github.com/glenwrhodes/open-audio-editor/releases/latest):
@@ -43,7 +48,9 @@ time, right-click it in Applications and choose **Open**.
   samples, and a spectral frequency display (press `D`) with frequency and note readouts under the pointer.
 - **Fast, undoable editing.** Cut, copy, paste, paste to new file, mix paste, delete, crop, insert silence,
   convert sample rate and channels. Snap a selection to zero crossings for click-free cuts. Unlimited undo. Markers move with your edits.
-- **31 effects**, each with Preview and remembered settings:
+- **31 effects**, each with a looping live Preview, remembered settings and, for most, a live visual you
+  can drag: compressor transfer curves with gain-reduction history, EQ response over the spectrum,
+  reverb decay with a "comet" of how each moment rings out, and more:
 
   | Group | Effects |
   |---|---|
