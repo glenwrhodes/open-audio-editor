@@ -1,0 +1,12 @@
+[Desktop Entry]
+Type=Application
+Name=Open Audio Editor
+GenericName=Audio Editor
+Comment=Record, edit, restore and master audio
+Exec=OpenAudioEditor %F
+Icon=open-audio-editor
+Terminal=false
+Categories=AudioVideo;Audio;AudioVideoEditing;
+MimeType=audio/mpeg;audio/x-wav;audio/wav;audio/flac;audio/aac;audio/mp4;audio/ogg;audio/x-aiff;audio/opus;
+Keywords=audio;editor;waveform;record;mp3;wav;podcast;
+StartupWMClass=OpenAudioEditor
