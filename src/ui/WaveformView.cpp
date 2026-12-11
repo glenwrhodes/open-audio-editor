@@ -150,8 +150,10 @@ void WaveformView::setPlayhead(int64_t frame)
     const int oldX = int(xAt(double(m_playhead)));
     m_playhead = frame;
     const int newX = int(xAt(double(frame)));
-    update(QRect(oldX - 2, 0, 5, height()));
-    update(QRect(newX - 2, 0, 5, height()));
+    // Wide enough for the 12 px head triangle plus antialiasing, or its edges are left behind.
+    constexpr int kHalf = 9;
+    update(QRect(oldX - kHalf, 0, 2 * kHalf + 1, height()));
+    update(QRect(newX - kHalf, 0, 2 * kHalf + 1, height()));
 }
 
 void WaveformView::followPlayhead()
