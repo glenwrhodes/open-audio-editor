@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <cstdint>
 #include <vector>
 
@@ -17,10 +18,10 @@ public:
     bool isEmpty() const { return frames() == 0; }
     double seconds() const { return m_sampleRate > 0 ? double(frames()) / m_sampleRate : 0.0; }
 
-    float *channel(int c) { return m_data[size_t(c)].data(); }
-    const float *channel(int c) const { return m_data[size_t(c)].data(); }
-    std::vector<float> &channelVector(int c) { return m_data[size_t(c)]; }
-    const std::vector<float> &channelVector(int c) const { return m_data[size_t(c)]; }
+    float *channel(int c) { return m_data[std::size_t(c)].data(); }
+    const float *channel(int c) const { return m_data[std::size_t(c)].data(); }
+    std::vector<float> &channelVector(int c) { return m_data[std::size_t(c)]; }
+    const std::vector<float> &channelVector(int c) const { return m_data[std::size_t(c)]; }
 
     void resize(int64_t frames);
     void setChannelCount(int channels); // new channels are silent
