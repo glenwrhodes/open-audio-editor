@@ -57,6 +57,8 @@ if(APPLE)
 endif()
 qt_add_executable(OpenAudioEditor WIN32 MACOSX_BUNDLE ${APP_SOURCES})
 target_link_libraries(OpenAudioEditor PRIVATE audio_core Qt6::Widgets)
+# Window icon, compiled in so it matches the installer artwork.
+qt_add_resources(OpenAudioEditor "icon" PREFIX "/" BASE resources FILES resources/icon-512.png)
 if(WIN32)
     target_link_libraries(OpenAudioEditor PRIVATE dwmapi)
 endif()

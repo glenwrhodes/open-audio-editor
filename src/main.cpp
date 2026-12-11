@@ -5,9 +5,7 @@
 
 #include <QApplication>
 #include <QCommandLineParser>
-#include <QLinearGradient>
-#include <QPainter>
-#include <QPainterPath>
+#include <QPixmap>
 #include <QTemporaryDir>
 #include <QTimer>
 #include <cstdio>
@@ -17,29 +15,11 @@ namespace {
 
 QIcon appIcon()
 {
+    // Same artwork as the installer and .exe icons (resources/icon-512.png), compiled in.
     QIcon icon;
-    for (int s : {16, 24, 32, 48, 64, 128, 256}) {
-        QPixmap pm(s, s);
-        pm.fill(Qt::transparent);
-        QPainter p(&pm);
-        p.setRenderHint(QPainter::Antialiasing);
-        QLinearGradient g(0, 0, s, s);
-        g.setColorAt(0, QColor(0x14, 0x4d, 0x3a));
-        g.setColorAt(1, QColor(0x08, 0x1c, 0x16));
-        p.setBrush(g);
-        p.setPen(Qt::NoPen);
-        p.drawRoundedRect(QRectF(0, 0, s, s), s * 0.2, s * 0.2);
-        // A short waveform burst.
-        p.setPen(QPen(Theme::waveform(), std::max(1.0, s * 0.06), Qt::SolidLine, Qt::RoundCap));
-        const int bars = 7;
-        for (int i = 0; i < bars; ++i) {
-            const double x = s * (0.2 + 0.6 * i / (bars - 1));
-            const double h = s * (0.12 + 0.28 * std::sin(3.14159 * (i + 0.5) / bars) * (i % 2 ? 0.6 : 1.0));
-            p.drawLine(QPointF(x, s * 0.5 - h), QPointF(x, s * 0.5 + h));
-        }
-        p.end();
-        icon.addPixmap(pm);
-    }
+    const QPixmap art(QStringLiteral(":/icon-512.png"));
+    for (int s : {16, 24, 32, 48, 64, 128, 256, 512})
+        icon.addPixmap(art.scaled(s, s, Qt::KeepAspectRatio, Qt::SmoothTransformation));
     return icon;
 }
 
