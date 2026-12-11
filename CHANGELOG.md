@@ -1,5 +1,10 @@
 # Changelog
 
+## [Unreleased]
+
+- Edit > Snap Selection to Zero Crossings (Shift+Z): moves both selection edges to the nearest point where
+  the waveform crosses zero, so cuts, deletes and pastes don't click.
+
 ## [0.1.0] - 2026-12-11
 
 First build.

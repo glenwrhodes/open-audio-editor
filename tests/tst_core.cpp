@@ -42,6 +42,7 @@ private slots:
     void loudness();
     void spectrum();
     void generators();
+    void zeroCrossings();
     void nativeEffectsRun();
     void ffmpegRoundTrip();
     void ffmpegEffects();
@@ -281,6 +282,23 @@ void CoreTests::generators()
     QCOMPARE(dst.frames(), 25);
     QCOMPARE(dst.channel(0)[5], 1.0f);
     QCOMPARE(dst.channel(0)[4], 0.0f);
+}
+
+void CoreTests::zeroCrossings()
+{
+    // 100 Hz sine at 48 kHz crosses zero every 240 samples (at 0, 240, 480...).
+    const AudioBuffer b = Dsp::tone(Dsp::Waveform::Sine, 100, -6, 1.0, 48000, 2);
+    const int64_t z1 = Dsp::nearestZeroCrossing(b, 1000, 4800);
+    QVERIFY2(std::llabs(z1 - 960) <= 1, qPrintable(QString::number(z1)));
+    const int64_t z2 = Dsp::nearestZeroCrossing(b, 1150, 4800);
+    QVERIFY2(std::llabs(z2 - 1200) <= 1, qPrintable(QString::number(z2)));
+    // The chosen edge really is next to the zero point.
+    QVERIFY(std::fabs(b.channel(0)[z2]) < 0.01f);
+    // No crossing within reach (pure DC): the position is left alone.
+    AudioBuffer dc(1, 1000, 48000);
+    for (int64_t i = 0; i < dc.frames(); ++i)
+        dc.channel(0)[i] = 0.5f;
+    QCOMPARE(Dsp::nearestZeroCrossing(dc, 500, 100), 500);
 }
 
 void CoreTests::nativeEffectsRun()

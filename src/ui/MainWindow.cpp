@@ -218,6 +218,10 @@ void MainWindow::buildActions()
     add(QStringLiteral("delete"), act(tr("&Delete"), QStringLiteral("trash"), QKeySequence::Delete, [this] { deleteSelection(); }));
     add(QStringLiteral("crop"), act(tr("C&rop (keep only the selection)"), QString(), QKeySequence(QStringLiteral("Ctrl+T")),
                                     [this] { crop(); }));
+    add(QStringLiteral("zerocross"), act(tr("Snap Selection to &Zero Crossings"), QString(), QKeySequence(QStringLiteral("Shift+Z")),
+                                         [this] { snapToZeroCrossings(); }));
+    m_actions.value(QStringLiteral("zerocross"))
+        ->setStatusTip(tr("Move the selection edges to the nearest points where the waveform crosses zero, for click-free cuts"));
     add(QStringLiteral("selectall"), act(tr("Select &All"), QString(), QKeySequence::SelectAll, [this] {
             if (Document *d = currentDoc())
                 d->selectAll();
@@ -347,6 +351,7 @@ void MainWindow::buildMenus()
     edit->addSeparator();
     edit->addAction(a("selectall"));
     edit->addAction(a("deselect"));
+    edit->addAction(a("zerocross"));
     edit->addSeparator();
     edit->addAction(tr("Insert &Silence…"), this, [this] { generate(QStringLiteral("silence")); });
     edit->addAction(a("convert"));
@@ -411,6 +416,7 @@ void MainWindow::buildMenus()
                "<tr><td><b>Ctrl+E</b></td><td>Zoom to selection</td></tr>"
                "<tr><td><b>D</b></td><td>Spectral display</td></tr>"
                "<tr><td><b>Ctrl+T</b></td><td>Crop to selection</td></tr>"
+               "<tr><td><b>Shift+Z</b></td><td>Snap selection edges to zero crossings</td></tr>"
                "<tr><td><b>Ctrl+Shift+V</b></td><td>Mix paste</td></tr>"
                "<tr><td><b>M</b></td><td>Add marker; Ctrl+Left/Right jumps between them</td></tr>"
                "<tr><td><b>Ctrl+Shift+N / G</b></td><td>Normalize / Amplify</td></tr>"
@@ -951,6 +957,30 @@ void MainWindow::crop()
     d->selectAll();
 }
 
+void MainWindow::snapToZeroCrossings()
+{
+    Document *d = currentDoc();
+    if (!d || !d->hasSelection())
+        return;
+    // Look up to 50 ms either way: enough to reach a crossing in anything above 10 Hz.
+    const int64_t reach = std::max<int64_t>(1, d->sampleRate() / 20);
+    const int64_t s = d->selectionStart(), e = d->selectionEnd();
+    const int64_t ns = Dsp::nearestZeroCrossing(d->buffer(), s, reach);
+    const int64_t ne = Dsp::nearestZeroCrossing(d->buffer(), e, reach);
+    if (ne <= ns) {
+        statusBar()->showMessage(tr("The selection is too short to snap to zero crossings"), 3000);
+        return;
+    }
+    d->setSelection(ns, ne);
+    const double ms = 1000.0 / d->sampleRate();
+    statusBar()->showMessage(tr("Snapped to zero crossings (start %1%2 ms, end %3%4 ms)")
+                                 .arg(ns >= s ? QStringLiteral("+") : QString())
+                                 .arg((ns - s) * ms, 0, 'f', 2)
+                                 .arg(ne >= e ? QStringLiteral("+") : QString())
+                                 .arg((ne - e) * ms, 0, 'f', 2),
+                             4000);
+}
+
 void MainWindow::convertSampleType()
 {
     Document *d = currentDoc();
@@ -1361,7 +1391,7 @@ void MainWindow::updateUi()
         m_actions.value(QString::fromLatin1(id))->setEnabled(has && !recording);
     for (const char *id : {"stats", "spectrum", "export"})
         m_actions.value(QString::fromLatin1(id))->setEnabled(audio && !recording);
-    for (const char *id : {"cut", "copy", "delete", "crop", "exportsel", "zoomsel", "deselect"})
+    for (const char *id : {"cut", "copy", "delete", "crop", "exportsel", "zoomsel", "deselect", "zerocross"})
         m_actions.value(QString::fromLatin1(id))->setEnabled(sel && !recording);
     m_actions.value(QStringLiteral("paste"))->setEnabled(has && !m_clipboard.isEmpty() && !recording);
     m_actions.value(QStringLiteral("pastenew"))->setEnabled(!m_clipboard.isEmpty() && !recording);

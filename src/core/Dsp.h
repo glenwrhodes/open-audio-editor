@@ -77,6 +77,11 @@ enum class NoiseColor { White, Pink, Brown };
 AudioBuffer noise(NoiseColor c, double amplitudeDb, double seconds, int sampleRate, int channels,
                   unsigned seed = 12345);
 
+// Nearest edge position to `frame` that sits on a zero crossing of the channel mix: the point between
+// two samples where the waveform changes sign (or a sample that is exactly zero), placed on whichever
+// side is closer to zero. Searches up to maxDistance frames either way; returns `frame` if none.
+int64_t nearestZeroCrossing(const AudioBuffer &b, int64_t frame, int64_t maxDistance);
+
 // Adds `src` (times gain) onto `dst` starting at `at`, growing `dst` when needed.
 void mixInto(AudioBuffer &dst, int64_t at, const AudioBuffer &src, double gainDb = 0);
 

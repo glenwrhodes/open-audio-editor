@@ -527,6 +527,39 @@ AudioBuffer noise(NoiseColor color, double amplitudeDb, double seconds, int rate
     return b;
 }
 
+int64_t nearestZeroCrossing(const AudioBuffer &b, int64_t frame, int64_t maxDistance)
+{
+    const int64_t n = b.frames();
+    const int ch = b.channels();
+    if (n < 2 || ch == 0)
+        return frame;
+    frame = std::clamp<int64_t>(frame, 0, n);
+    auto mix = [&](int64_t i) {
+        float v = 0;
+        for (int c = 0; c < ch; ++c)
+            v += b.channel(c)[i];
+        return v / float(ch);
+    };
+    // Edge e sits between samples e-1 and e. It's a crossing when they differ in sign or one is zero.
+    auto crossingAt = [&](int64_t e, int64_t &best) {
+        if (e <= 0 || e >= n)
+            return false;
+        const float a = mix(e - 1), c = mix(e);
+        if (!(a == 0.0f || c == 0.0f || (a < 0) != (c < 0)))
+            return false;
+        best = std::fabs(c) <= std::fabs(a) ? e : e - 1;
+        return true;
+    };
+    for (int64_t d = 0; d <= maxDistance; ++d) {
+        int64_t best;
+        if (crossingAt(frame - d, best) || crossingAt(frame + d, best))
+            return best;
+        if (frame - d <= 0 && frame + d >= n)
+            break;
+    }
+    return frame;
+}
+
 void mixInto(AudioBuffer &dst, int64_t at, const AudioBuffer &src, double gainDb)
 {
     if (src.isEmpty())

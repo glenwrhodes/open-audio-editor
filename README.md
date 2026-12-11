@@ -42,7 +42,7 @@ time, right-click it in Applications and choose **Open**.
 - **Waveform and spectral editing.** Per-channel lanes, an overview of the whole file, zoom down to single
   samples, and a spectral frequency display (press `D`) with frequency and note readouts under the pointer.
 - **Fast, undoable editing.** Cut, copy, paste, paste to new file, mix paste, delete, crop, insert silence,
-  convert sample rate and channels. Unlimited undo. Markers move with your edits.
+  convert sample rate and channels. Snap a selection to zero crossings for click-free cuts. Unlimited undo. Markers move with your edits.
 - **31 effects**, each with Preview and remembered settings:
 
   | Group | Effects |
@@ -77,6 +77,7 @@ view, batch processing, VST3).
 | Ctrl+E | Zoom to selection |
 | D | Spectral display |
 | Ctrl+T | Crop to selection |
+| Shift+Z | Snap the selection edges to the nearest zero crossings (click-free cuts) |
 | Ctrl+Shift+V | Mix paste |
 | M | Add marker (Ctrl+Left/Right jumps between markers) |
 | Ctrl+Shift+N / Ctrl+Shift+G | Normalize / Amplify |

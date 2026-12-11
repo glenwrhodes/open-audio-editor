@@ -71,6 +71,7 @@ private:
     void mixPaste();
     void deleteSelection();
     void crop();
+    void snapToZeroCrossings();
     void convertSampleType();
     void runEffect(const QString &id, bool withDialog);
     void generate(const QString &kind);
